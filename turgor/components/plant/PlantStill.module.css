@@ -1,0 +1,9 @@
+.wrap { position: absolute; inset: 0; pointer-events: none; }
+.wrap img { position: absolute; height: auto; }
+.center img { left: 50%; top: 50%; width: min(100%, 100cqh, 800px); transform: translate(-50%, -50%); }
+.center { container-type: size; }
+/* Matches the 3D side layout: plant centred at ~73% of the width. */
+.side img { left: 73%; top: 50%; width: min(86vh, 46vw); transform: translate(-50%, -46%); }
+@media (max-aspect-ratio: 4/5) {
+  .side img { left: 70%; top: auto; bottom: 0; width: min(62vh, 80vw); transform: translate(-50%, 6%); }
+}

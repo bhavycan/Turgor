@@ -1,0 +1,125 @@
+/* Turgor design tokens: PLAN.md section 8, motion mirrors ANIMATION_STYLE.md section 2. */
+:root {
+  /* 8.1 colour */
+  --canvas: #0F2620;        /* chlorophyll night; tinted, never pure black */
+  --panel: #163329;         /* raised surfaces */
+  --panel-2: #1D4034;       /* emphasis surfaces */
+  --line: #2C5446;          /* borders, tracks, empty bands */
+  --line-strong: #4E7565;   /* outlined buttons */
+  --text: #E8EFE6;          /* 13.6:1 on canvas */
+  --text-2: #A9C2B5;        /* 8.4:1 on canvas */
+  --text-3: #8FAA9C;        /* 6.4:1, captions only */
+  --accent: #FF6B8E;        /* safranin stain: CTA, "needs water", focus. Rare doses only. */
+  --accent-ink: #C2185B;    /* accent on light surfaces (5.0:1 on --paper) */
+  --paper: #E8EFE6;         /* light sections and chat bubbles */
+  /* data series: one colour per sensor, used everywhere that sensor appears */
+  --moisture: #6FD3E0;
+  --light: #F2C14E;
+  --air-temp: #F59E6B;
+  --humidity: #B9A6FF;
+  --soil-temp: #D9A47A;
+  --ok: #7FE0B0;            /* healthy status only */
+  --leaf: #A8DB8F;
+  --leaf-wilt: #C9B76A;
+  --vein: #5E9E62;
+
+  /* 8.2 type (font vars come from next/font in app/layout.tsx) */
+  --font-display: var(--font-anybody), system-ui, sans-serif;
+  --font-body: var(--font-instrument), system-ui, sans-serif;
+  --font-mono: var(--font-martian), ui-monospace, monospace;
+  /* perfect fourth, 1.333 */
+  --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-17: 17px; --fs-19: 19px;
+  --fs-22: 22px; --fs-28: 28px; --fs-40: 40px; --fs-56: 56px; --fs-72: 72px;
+  --fs-96: 96px; --fs-124: 124px;
+  --fs-hero: clamp(56px, 8.4vw, 124px);
+  /* turgor-driven display axes (58..108 wdth, 300..800 wght) */
+  --wdth: 58;
+  --wght: 300;
+
+  /* 8.3 shape and space */
+  --r-pill: 999px;
+  --r-panel: 28px; --r-panel-lg: 32px;
+  --r-card: 16px; --r-card-lg: 24px;
+  --r-nav: 12px;
+  --space: 4px;
+  --section-pad: 120px;
+  --container: 1280px;
+  --container-app: 1320px;
+  --touch: 44px;
+
+  /* motion (ANIMATION_STYLE.md section 2), for CSS-owned motion only */
+  --ease-sap: cubic-bezier(.22, 1, .36, 1);
+  --ease-turgor: cubic-bezier(.65, 0, .35, 1);
+  --dur-micro: .18s;
+  --dur-ui: .45s;
+  --dur-reveal: .9s;
+  --dur-story: 1.4s;
+
+  color-scheme: dark;
+}
+
+@media (max-width: 600px) {
+  :root { --section-pad: 64px; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  overflow-x: hidden;
+  overflow-x: clip;
+  background: var(--canvas);
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+  overflow-x: clip;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: var(--fs-17);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a { color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lenis base styles are imported from lenis/dist/lenis.css in app/layout.tsx */
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+
+/* Pause CSS loops on hidden tabs (ANIMATION_STYLE.md section 9) */
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 404 page (kept global so the root not-found adds no stylesheet to every page) */
+.nf-page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; }
+.nf-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.nf-card { width: min(420px, 100%); background: var(--panel); border-radius: var(--r-card-lg); padding: 32px; }
+.nf-plant { width: 180px; height: 180px; margin: 0 auto; }
+.nf-plant img { width: 100%; height: 100%; object-fit: contain; }
+.nf-title { font-family: var(--font-display); font-size: clamp(32px, 4vw, 44px); line-height: 1; letter-spacing: -.03em; font-weight: 700; margin: 8px 0 0; }
+.nf-muted { color: var(--text-2); margin: 10px 0 0; }
+.nf-actions { margin-top: 22px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.nf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--touch); padding: 10px 20px; border-radius: var(--r-pill); font-weight: 600; text-decoration: none; transition: background-color var(--dur-micro), border-color var(--dur-micro); }
+.nf-accent { background: var(--accent); color: var(--canvas); }
+.nf-accent:hover { background: #FF8AA6; }
+.nf-ghost { border: 1.5px solid var(--line-strong); color: var(--text); }
+.nf-ghost:hover { border-color: var(--text-2); }

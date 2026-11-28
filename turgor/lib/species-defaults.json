@@ -1,0 +1,7 @@
+{
+  "_note": "Category fallbacks used when a species is missing from Open Plantbook (PLAN.md 6.2). Broad, conservative ranges; edit freely.",
+  "succulent": { "display_name": "Succulent or cactus", "min_soil_moist": 10, "max_soil_moist": 30, "min_light_lux": 3000, "max_light_lux": 40000, "min_temp": 12, "max_temp": 35, "min_env_humid": 20, "max_env_humid": 60 },
+  "tropical_foliage": { "display_name": "Tropical foliage", "min_soil_moist": 25, "max_soil_moist": 55, "min_light_lux": 800, "max_light_lux": 10000, "min_temp": 16, "max_temp": 32, "min_env_humid": 40, "max_env_humid": 85 },
+  "herb": { "display_name": "Herb", "min_soil_moist": 30, "max_soil_moist": 55, "min_light_lux": 2500, "max_light_lux": 30000, "min_temp": 15, "max_temp": 34, "min_env_humid": 35, "max_env_humid": 80 },
+  "fruiting_vegetable": { "display_name": "Fruiting vegetable", "min_soil_moist": 35, "max_soil_moist": 65, "min_light_lux": 5000, "max_light_lux": 60000, "min_temp": 16, "max_temp": 35, "min_env_humid": 40, "max_env_humid": 80 }
+}
