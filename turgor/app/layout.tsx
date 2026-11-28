@@ -3,6 +3,7 @@ import { Anybody, Instrument_Sans, Martian_Mono } from "next/font/google";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 import { Providers } from "@/components/motion/Providers";
+import { AuthHashForward } from "@/components/auth/AuthHashForward";
 
 // Display: width axis "inflates" with turgor (58..108 wdth, 300..800 wght).
 const anybody = Anybody({
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: INTRO_GUARD }} />
       </head>
       <body>
+        <AuthHashForward />
         <Providers>{children}</Providers>
       </body>
     </html>

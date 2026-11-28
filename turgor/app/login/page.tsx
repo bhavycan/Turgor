@@ -14,7 +14,7 @@ export default function LoginPage() {
       <Link href="/" prefetch={false} className="app-brand"><Logo />turgor</Link>
       <div className="app-card auth-card">
         <h1 className="app-h1">Sign in</h1>
-        <p className="app-muted">We email you a link. No password to remember.</p>
+        <p className="app-muted">We email you a sign-in link. No password to remember.</p>
         {isSupabaseConfigured() ? (
           <Suspense fallback={null}><LoginForm /></Suspense>
         ) : (
