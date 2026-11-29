@@ -14,11 +14,11 @@
 ## Build
 
 Arduino IDE 2 or `arduino-cli`, board **ESP32 Dev Module** (esp32 core 3.x). Libraries:
-WiFiManager (tzapu), Adafruit AHTX0, BH1750 (claws), OneWire, DallasTemperature, ArduinoJson 7.
+AlashWiFi (Alash Electronics), Adafruit AHTX0, BH1750 (claws), OneWire, DallasTemperature, ArduinoJson 7.
 
 ```bash
 arduino-cli core install esp32:esp32
-arduino-cli lib install WiFiManager "Adafruit AHTX0" BH1750 OneWire DallasTemperature ArduinoJson
+arduino-cli lib install AlashWiFi "Adafruit AHTX0" BH1750 OneWire DallasTemperature ArduinoJson
 arduino-cli compile --fqbn esp32:esp32:esp32 firmware/turgor-esp32
 arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM3 firmware/turgor-esp32
 ```
@@ -27,12 +27,18 @@ Battery mode (read, send, sleep 5 minutes): add `--build-property "build.extra_f
 
 ## First run
 
-1. Power the kit. It opens a Wi-Fi network called **Turgor-Setup**. Join it from your phone.
-2. Pick your home Wi-Fi (2.4 GHz; the ESP32 can't use 5 GHz). **App URL** is already filled in
-   (`https://turgor-theta.vercel.app`); paste the **Device token** from the app's Sensor kit page.
-3. The kit reboots onto your Wi-Fi and the first reading shows up in under a minute.
+1. Power the kit. It opens a Wi-Fi network called **Turgor-Setup**. Join it from your phone; the
+   setup page opens by itself (if not, open `http://192.168.4.1`).
+2. Tap your home Wi-Fi in the list (2.4 GHz; the ESP32 can't use 5 GHz) and type its password.
+   **App URL** is already filled in (`https://turgor-theta.vercel.app`); paste the **Device token**
+   from the app's Sensor kit page.
+3. The kit connects to your Wi-Fi and saves the settings only if the password worked. If it didn't,
+   reopen the page: it shows the reason (wrong password, network not found, 5 GHz network).
+   The first reading shows up in under a minute.
 
-To change the settings later, unplug and re-plug the kit, then press **BOOT** while the LED blinks fast (the first 3 seconds). Don't hold BOOT *while* plugging in: that puts the ESP32 into flashing mode.
+The setup network stays open for 5 minutes. To change the settings later, unplug and re-plug the kit, then press **BOOT** while the LED blinks fast (the first 3 seconds). Your Wi-Fi is already saved, so you can leave the network name empty and only edit the URL or token. Don't hold BOOT *while* plugging in: that puts the ESP32 into flashing mode.
+
+If Wi-Fi drops, the kit reconnects by itself and keeps up to 60 readings in memory until it is back online. Open the Serial Monitor at 115200 baud to see why a connection failed.
 
 ## Calibration
 

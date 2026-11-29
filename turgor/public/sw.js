@@ -1,6 +1,6 @@
 // Turgor service worker: alert notifications, and a friendly page when there's no connection.
 // It deliberately caches nothing else, so readings and pages are never shown stale.
-const CACHE = 'turgor-offline-v1';
+const CACHE = 'turgor-offline-v2';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/icons/badge-96.png'];
 
@@ -15,10 +15,18 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// Page loads go to the network; only if that fails do we show the offline page.
+// Page loads go to the network; only if that fails do we show the offline page. The offline page's
+// own icons come from the cache, so it looks right with no connection.
 self.addEventListener('fetch', (event) => {
-  if (event.request.mode !== 'navigate') return;
-  event.respondWith(fetch(event.request).catch(async () => (await caches.match(OFFLINE_URL)) || Response.error()));
+  const req = event.request;
+  if (req.mode === 'navigate') {
+    event.respondWith(fetch(req).catch(async () => (await caches.match(OFFLINE_URL)) || Response.error()));
+    return;
+  }
+  const url = new URL(req.url);
+  if (req.method === 'GET' && url.origin === self.location.origin && PRECACHE.includes(url.pathname)) {
+    event.respondWith(fetch(req).catch(async () => (await caches.match(url.pathname)) || Response.error()));
+  }
 });
 
 // A push from the server: { title, body, url, tag, urgent }

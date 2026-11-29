@@ -12,15 +12,14 @@
 // Offline readings (up to 60) wait in RTC memory and go up as one {"batch":[...]} on reconnect.
 // Time comes from NTP and is sent in UTC; the server handles IST.
 //
-// Libraries (Arduino Library Manager): WiFiManager (tzapu), Adafruit AHTX0, BH1750 (claws),
+// Libraries (Arduino Library Manager): AlashWiFi (Alash Electronics), Adafruit AHTX0, BH1750 (claws),
 // OneWire, DallasTemperature, ArduinoJson 7. Board: "ESP32 Dev Module", core 3.x.
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <Wire.h>
-#include <Preferences.h>
-#include <WiFiManager.h>
+#include <AlashWiFi.h>
 #include <Adafruit_AHTX0.h>
 #include <BH1750.h>
 #include <OneWire.h>
@@ -31,7 +30,7 @@
 
 // ------------------------------------------------------------------ settings
 
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.4.0"
 
 // 1 = battery mode: read, send, then deep sleep for 5 minutes. 0 = plugged in: every 60 s.
 #ifndef TURGOR_DEEP_SLEEP
@@ -80,9 +79,11 @@ RTC_DATA_ATTR Reading buf[BUF_MAX];
 RTC_DATA_ATTR int bufCount = 0;
 RTC_DATA_ATTR int bufStart = 0;
 
-Preferences prefs;
-String appUrl;      // e.g. https://turgor.vercel.app
-String deviceToken; // from the app's Sensor kit page
+// Wi-Fi, the setup portal and the two settings below are handled by AlashWiFi. It saves the Wi-Fi
+// network and the portal fields together in flash, so they survive reboots and deep sleep.
+AlashWiFi wifi;
+String appUrl;      // e.g. https://turgor-theta.vercel.app
+String deviceToken; // from the app's Sensor kit page, starts with tg_
 
 Adafruit_AHTX0 aht;
 BH1750 bh1750(0x23);
@@ -201,10 +202,11 @@ int postJson(const String& body) {
 
 // Sends any buffered readings plus this one. Keeps them buffered if the server can't be reached.
 void sendOrBuffer(const Reading& r) {
-  if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
-  for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  // wifi.update() in loop() reconnects with growing pauses, but only once the kit has been online
+  // at least once since power-on. If the router was off at boot, try the saved network here.
+  if (!wifi.isConnected() && wifi.hasSaved()) wifi.beginSaved(5000);
 
-  if (WiFi.status() != WL_CONNECTED) { bufPush(r); Serial.printf("offline, %d buffered\n", bufCount); return; }
+  if (!wifi.isConnected()) { bufPush(r); Serial.printf("offline, %d buffered\n", bufCount); return; }
 
   JsonDocument doc;
   String body;
@@ -233,30 +235,43 @@ void sendOrBuffer(const Reading& r) {
 
 // ------------------------------------------------------------------ setup portal
 
-bool saveRequested = false;
+// Opens a Wi-Fi network called "Turgor-Setup". On the phone page you pick your home Wi-Fi, type its
+// password, and fill in the app URL and the device token. Everything is saved only after the kit has
+// connected to your Wi-Fi with that password.
+static const uint16_t PORTAL_TIMEOUT_S = 300;
 
-void setupWifi(bool forcePortal) {
-  WiFiManager wm;
-  WiFiManagerParameter pUrl("url", "App URL (https://…)", appUrl.c_str(), 120);
-  WiFiManagerParameter pTok("token", "Device token (from Sensor kit page)", deviceToken.c_str(), 80);
-  wm.addParameter(&pUrl);
-  wm.addParameter(&pTok);
-  wm.setSaveParamsCallback([]() { saveRequested = true; });
-  wm.setSaveConfigCallback([]() { saveRequested = true; });
-  wm.setConfigPortalTimeout(300);
+void setupWifi(bool forcePortal, bool wokeFromSleep) {
+  wifi.setLanguage(AlashWiFi::LANG_EN);
+  wifi.setProgress(&Serial);
+  wifi.setHostname("turgor-kit");
+  // Labels are at most 32 characters; the portal accepts values up to 129 characters.
+  wifi.addParam("url", "App URL (https://...)", DEFAULT_APP_URL, 120);
+  wifi.addParam("token", "Device token (Sensor kit page)", "", 80);
 
-  bool connected = forcePortal || appUrl.isEmpty() || deviceToken.isEmpty()
-    ? wm.startConfigPortal("Turgor-Setup")
-    : wm.autoConnect("Turgor-Setup");
+  String savedToken = String(wifi.param("token"));
+  savedToken.trim();
 
-  if (saveRequested) {
-    appUrl = String(pUrl.getValue()); appUrl.trim();
-    deviceToken = String(pTok.getValue()); deviceToken.trim();
-    prefs.putString("url", appUrl);
-    prefs.putString("token", deviceToken);
-    Serial.println("Settings saved.");
+  bool connected;
+  if (wokeFromSleep) {
+    connected = wifi.beginSaved();                  // never open the portal on battery wake-ups
+  } else if (forcePortal || savedToken.isEmpty()) {
+    connected = wifi.startPortal("Turgor-Setup", "", PORTAL_TIMEOUT_S);
+    if (!connected && wifi.hasSaved()) connected = wifi.beginSaved(); // portal closed unused: keep the old settings
+  } else {
+    connected = wifi.autoConnect("Turgor-Setup", "", PORTAL_TIMEOUT_S); // saved network, else the portal
   }
-  if (!connected) Serial.println("No Wi-Fi yet; readings will be buffered.");
+
+  appUrl = String(wifi.param("url")); appUrl.trim();
+  deviceToken = String(wifi.param("token")); deviceToken.trim();
+  if (appUrl.isEmpty()) appUrl = DEFAULT_APP_URL;
+
+  if (connected) {
+    Serial.printf("Wi-Fi ok, IP %s, signal %s\n", wifi.ip().toString().c_str(), String(wifi.signalText()).c_str());
+  } else {
+    Serial.print("No Wi-Fi yet; readings will be buffered. Reason: ");
+    Serial.println(wifi.errorText());
+  }
+  if (deviceToken.isEmpty()) Serial.println("No device token yet. Re-plug the kit and press BOOT while the LED blinks fast.");
 }
 
 // ------------------------------------------------------------------ calibration mode
@@ -306,10 +321,6 @@ void setup() {
   pinMode(PIN_BOOT, INPUT_PULLUP);
   analogReadResolution(12);
 
-  prefs.begin("turgor", false);
-  appUrl = prefs.getString("url", DEFAULT_APP_URL);
-  deviceToken = prefs.getString("token", "");
-
   Wire.begin(PIN_SDA, PIN_SCL);
   ahtOk = aht.begin(&Wire);
   bhOk = bh1750.begin(BH1750::CONTINUOUS_HIGH_RES_MODE, 0x23, &Wire);
@@ -319,7 +330,7 @@ void setup() {
   // press BOOT while the LED blinks fast; skipped when waking from deep sleep (saves battery)
   bool woke = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
   bool forcePortal = !woke && bootPressedInWindow(3000);
-  setupWifi(forcePortal);
+  setupWifi(forcePortal, woke);
 
   configTime(0, 0, "pool.ntp.org", "time.google.com"); // UTC
   struct tm now;
@@ -336,6 +347,7 @@ void setup() {
 void loop() {
   static uint32_t last = 0;
   static bool first = true;
+  wifi.update();                 // reconnects by itself after a drop: 5, 10, 20, 40, 60 s pauses
   if (bootHeld(3000)) calibrationMode();
   if (first || millis() - last >= PERIOD_MS) {
     first = false;
