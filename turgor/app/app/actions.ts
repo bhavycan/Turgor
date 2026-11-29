@@ -31,20 +31,35 @@ export async function createPlant(_: unknown, form: FormData): Promise<Result<{ 
   redirect(`/app/plants/${data.id}`);
 }
 
+const newToken = () => `tg_${randomBytes(24).toString('base64url')}`;
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+
 /** Creates a kit and returns its token. Only the hash is stored, so the token is shown once. */
 export async function createDevice(name: string): Promise<Result<{ id: string; token: string }>> {
   const user = await getUser();
   if (!user) return { ok: false, error: 'Sign in first.' };
-  const token = `tg_${randomBytes(24).toString('base64url')}`;
+  const token = newToken();
   const db = await createClient();
   const { data, error } = await db.from('devices').insert({
     owner_id: user.id,
     name: name.trim() || 'My kit',
-    token_hash: createHash('sha256').update(token).digest('hex'),
+    token_hash: tokenHash(token),
   }).select('id').single();
   if (error) return { ok: false, error: 'Could not create the kit.' };
   refresh();
   return { ok: true, id: data.id, token };
+}
+
+/** Replaces a kit's token (lost or mistyped). The old token stops working at once. */
+export async function replaceDeviceToken(deviceId: string): Promise<Result<{ token: string }>> {
+  const user = await getUser();
+  if (!user) return { ok: false, error: 'Sign in first.' };
+  const token = newToken();
+  const db = await createClient();
+  // Row Level Security limits this to the user's own kits; no row back means it isn't theirs.
+  const { data, error } = await db.from('devices').update({ token_hash: tokenHash(token) }).eq('id', deviceId).select('id').maybeSingle();
+  if (error || !data) return { ok: false, error: 'Could not make a new token for this kit.' };
+  return { ok: true, token };
 }
 
 export async function saveCalibration(deviceId: string, dry: number, wet: number): Promise<Result> {

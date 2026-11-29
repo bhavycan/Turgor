@@ -1,10 +1,10 @@
 'use client';
 // Kits: create one (token shown once), see when it last reported, and calibrate the moisture probe
 // with live raw values (dry air = 0%, water = 100%).
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { DeviceRow } from '@/lib/data';
-import { createDevice, saveCalibration } from '@/app/app/actions';
+import { createDevice, replaceDeviceToken, saveCalibration } from '@/app/app/actions';
 import { median } from '@/lib/health';
 import { SPRING } from '@/lib/motion-tokens';
 import { useReadingsFeed } from './useReadingsFeed';
@@ -14,7 +14,7 @@ import { useNow } from './useNow';
 export function KitManager({ devices }: { devices: DeviceRow[] }) {
   const now = useNow();
   const [name, setName] = useState('');
-  const [created, setCreated] = useState<{ token: string; name: string } | null>(null);
+  const [created, setCreated] = useState<{ token: string; name: string; replaced: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [calibrating, setCalibrating] = useState<string | null>(null);
@@ -23,7 +23,15 @@ export function KitManager({ devices }: { devices: DeviceRow[] }) {
     e.preventDefault();
     start(async () => {
       const r = await createDevice(name);
-      if (r.ok) { setCreated({ token: r.token, name: name || 'My kit' }); setName(''); setError(null); } else setError(r.error);
+      if (r.ok) { setCreated({ token: r.token, name: name || 'My kit', replaced: false }); setName(''); setError(null); } else setError(r.error);
+    });
+  }
+
+  function replaceToken(d: DeviceRow) {
+    if (!window.confirm(`Make a new token for ${d.name}? The old token stops working, so you'll type the new one into the kit.`)) return;
+    start(async () => {
+      const r = await replaceDeviceToken(d.id);
+      if (r.ok) { setCreated({ token: r.token, name: d.name, replaced: true }); setError(null); window.scrollTo({ top: 0, behavior: 'smooth' }); } else setError(r.error);
     });
   }
 
@@ -31,16 +39,15 @@ export function KitManager({ devices }: { devices: DeviceRow[] }) {
     <div className="kit-list">
       <AnimatePresence>
         {created && (
-          <motion.section className="app-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
-            <h2 className="app-h3">{created.name} is ready</h2>
-            <p className="app-muted">Copy this token now. Only its fingerprint is stored, so it can&apos;t be shown again.</p>
-            <div className="token-box"><span>{created.token}</span>
-              <button type="button" className="app-btn app-btn-quiet" onClick={() => navigator.clipboard?.writeText(created.token)}>Copy</button>
-            </div>
+          <motion.section key={created.token} className="app-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
+            <h2 className="app-h3">{created.replaced ? `New token for ${created.name}` : `${created.name} is ready`}</h2>
+            <p className="app-muted">Copy this token now and keep it until the kit is connected. Only its fingerprint is stored, so it can&apos;t be shown again (you can always make a new one).</p>
+            <TokenBox token={created.token} />
             <ol className="steps">
-              <li>Flash <code>firmware/turgor-esp32</code> to the ESP32.</li>
-              <li>Join the <b>Turgor-Setup</b> Wi-Fi from your phone, pick your home Wi-Fi, and paste the app URL and this token.</li>
-              <li>The first reading shows up here in under a minute. Then calibrate the probe below.</li>
+              {!created.replaced && <li>Flash <code>firmware/turgor-esp32</code> to the ESP32.</li>}
+              <li>Join the <b>Turgor-Setup</b> Wi-Fi from your phone or laptop and open <code>http://192.168.4.1</code>. {created.replaced ? 'A kit with a wrong token opens Turgor-Setup by itself; otherwise re-plug it and press BOOT while the LED blinks fast.' : ''}</li>
+              <li>{created.replaced ? 'Leave the Wi-Fi name empty to keep your saved Wi-Fi, replace the token, and save.' : 'Pick your home Wi-Fi, type its password, paste this token, and save.'}</li>
+              <li>The first reading shows up here in under a minute.{created.replaced ? '' : ' Then calibrate the probe below.'}</li>
             </ol>
           </motion.section>
         )}
@@ -67,9 +74,12 @@ export function KitManager({ devices }: { devices: DeviceRow[] }) {
                 </p>
                 {off && d.last_seen_at && <p className="app-note">Your kit stopped sending readings at {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).format(Date.parse(d.last_seen_at))}. Check power and Wi-Fi.</p>}
               </div>
-              <button type="button" className="app-btn app-btn-ghost" onClick={() => setCalibrating(calibrating === d.id ? null : d.id)}>
-                {calibrating === d.id ? 'Close' : 'Calibrate the probe'}
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="app-btn app-btn-plain" disabled={pending} onClick={() => replaceToken(d)}>New token</button>
+                <button type="button" className="app-btn app-btn-ghost" onClick={() => setCalibrating(calibrating === d.id ? null : d.id)}>
+                  {calibrating === d.id ? 'Close' : 'Calibrate the probe'}
+                </button>
+              </div>
             </div>
             <AnimatePresence>{calibrating === d.id && <Calibration device={d} onDone={() => setCalibrating(null)} />}</AnimatePresence>
           </section>
@@ -88,6 +98,44 @@ export function KitManager({ devices }: { devices: DeviceRow[] }) {
         {error && <p className="app-error">{error}</p>}
       </section>
     </div>
+  );
+}
+
+/** The token plus a Copy button that says whether copying worked; if the clipboard is blocked, it selects the text instead. */
+function TokenBox({ token }: { token: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'select'>('idle');
+  const ref = useRef<HTMLSpanElement>(null);
+
+  function selectText() {
+    const el = ref.current;
+    if (!el) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(token);
+      setState('copied');
+    } catch {
+      selectText();
+      setState('select');
+    }
+  }
+
+  return (
+    <>
+      <div className="token-box">
+        <span ref={ref} onClick={selectText} style={{ userSelect: 'all' }}>{token}</span>
+        <button type="button" className="app-btn app-btn-quiet" onClick={copy}>{state === 'copied' ? 'Copied ✓' : 'Copy'}</button>
+      </div>
+      <p className="app-small" aria-live="polite" style={{ margin: '6px 0 0' }}>
+        {state === 'copied' ? `Copied. It is ${token.length} characters and starts with ${token.slice(0, 6)}.` : state === 'select' ? 'Copying is blocked here. The token is selected: press Ctrl+C (or long-press, Copy).' : `${token.length} characters, starts with tg_.`}
+      </p>
+    </>
   );
 }
 

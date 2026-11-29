@@ -30,7 +30,7 @@
 
 // ------------------------------------------------------------------ settings
 
-#define FW_VERSION "0.4.0"
+#define FW_VERSION "0.4.1"
 
 // 1 = battery mode: read, send, then deep sleep for 5 minutes. 0 = plugged in: every 60 s.
 #ifndef TURGOR_DEEP_SLEEP
@@ -200,6 +200,29 @@ int postJson(const String& body) {
   return code;
 }
 
+void openSetupPortal();
+
+// The server doesn't know this token (mistyped, or replaced with "New token" in the app). Show what the
+// kit has so it can be compared with the app, then open Turgor-Setup so the token can be fixed without
+// re-plugging. Only once per power-on, and never in battery mode, so a wrong token can't keep the
+// setup network open forever.
+void tokenRejected() {
+  static bool portalOffered = false;
+  Serial.printf("Device token rejected by the server. The kit has %u characters starting with \"%s\".\n",
+                deviceToken.length(), deviceToken.substring(0, 6).c_str());
+  Serial.println("A token from the app is 35 characters and starts with \"tg_\".");
+  blink(5, 200);
+#if !TURGOR_DEEP_SLEEP
+  if (!portalOffered) {
+    portalOffered = true;
+    Serial.println("Opening Turgor-Setup for 5 minutes: leave the Wi-Fi name empty, paste the right token, save.");
+    openSetupPortal();
+  } else {
+    Serial.println("To fix it: re-plug the kit and press BOOT while the LED blinks fast.");
+  }
+#endif
+}
+
 // Sends any buffered readings plus this one. Keeps them buffered if the server can't be reached.
 void sendOrBuffer(const Reading& r) {
   // wifi.update() in loop() reconnects with growing pauses, but only once the kit has been online
@@ -226,8 +249,8 @@ void sendOrBuffer(const Reading& r) {
   } else if (code == 400 || code == 413) {
     bufCount = 0; bufStart = 0;   // the server will never accept these; don't retry forever
   } else if (code == 401) {
-    Serial.println("Device token rejected. Re-plug the kit and press BOOT while the LED blinks fast to re-enter it.");
-    blink(5, 200);
+    bufPush(r);                   // keep the reading: it goes up once the right token is in
+    tokenRejected();
   } else {
     bufPush(r);                   // network or server trouble: try again next time
   }
@@ -239,6 +262,21 @@ void sendOrBuffer(const Reading& r) {
 // password, and fill in the app URL and the device token. Everything is saved only after the kit has
 // connected to your Wi-Fi with that password.
 static const uint16_t PORTAL_TIMEOUT_S = 300;
+
+void loadSettings() {
+  appUrl = String(wifi.param("url")); appUrl.trim();
+  deviceToken = String(wifi.param("token")); deviceToken.trim();
+  if (appUrl.isEmpty()) appUrl = DEFAULT_APP_URL;
+}
+
+// Turgor-Setup while the kit is running. Your Wi-Fi is already saved, so leave the network name empty
+// and only edit the fields. Afterwards it goes back to the saved Wi-Fi either way.
+void openSetupPortal() {
+  bool saved = wifi.startPortal("Turgor-Setup", "", PORTAL_TIMEOUT_S);
+  if (!saved && wifi.hasSaved()) wifi.beginSaved();
+  loadSettings();
+  Serial.println(saved ? "Settings saved." : "Setup closed without changes.");
+}
 
 void setupWifi(bool forcePortal, bool wokeFromSleep) {
   wifi.setLanguage(AlashWiFi::LANG_EN);
@@ -261,9 +299,7 @@ void setupWifi(bool forcePortal, bool wokeFromSleep) {
     connected = wifi.autoConnect("Turgor-Setup", "", PORTAL_TIMEOUT_S); // saved network, else the portal
   }
 
-  appUrl = String(wifi.param("url")); appUrl.trim();
-  deviceToken = String(wifi.param("token")); deviceToken.trim();
-  if (appUrl.isEmpty()) appUrl = DEFAULT_APP_URL;
+  loadSettings();
 
   if (connected) {
     Serial.printf("Wi-Fi ok, IP %s, signal %s\n", wifi.ip().toString().c_str(), String(wifi.signalText()).c_str());
